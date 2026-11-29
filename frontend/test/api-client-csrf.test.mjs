@@ -52,7 +52,14 @@ describe("apiClient CSRF synchronization", () => {
       };
     };
 
-    await apiClient.post("/api/messages/get-messages", { id: "bob-2" });
+    assert.equal(apiClient.defaults.xsrfCookieName, null);
+    assert.equal(apiClient.defaults.xsrfHeaderName, null);
+
+    await apiClient.post(
+      "/api/messages/get-messages",
+      { id: "bob-2" },
+      { headers: { "x-xsrf-token": "stale-lowercase-token" } }
+    );
     await apiClient.post("/api/channels/create-channel", { name: "General" });
 
     assert.equal(csrfCallCount, 2);
@@ -183,7 +190,7 @@ describe("apiClient CSRF synchronization", () => {
     assert.equal(mutationAttempts, 2);
   });
 
-  it("fails explicitly when CSRF token retrieval fails or returns no token", async () => {
+  it("fails explicitly when CSRF token is missing from response.data.token even if response header is set", async () => {
     let mutationCalled = false;
 
     apiClient.defaults.adapter = async (config) => {
@@ -191,7 +198,7 @@ describe("apiClient CSRF synchronization", () => {
         return {
           status: 200,
           statusText: "OK",
-          headers: {},
+          headers: { "x-xsrf-token": "header-only-token" },
           data: {},
           config,
         };

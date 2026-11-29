@@ -65,12 +65,9 @@ public class AuthController {
     @GetMapping("/csrf")
     public ResponseEntity<Map<String, String>> csrf(CsrfToken csrfToken) {
         String token = csrfToken != null && csrfToken.getToken() != null ? csrfToken.getToken() : "";
-        ResponseEntity.BodyBuilder responseBuilder = ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore());
-        if (!token.isEmpty()) {
-            responseBuilder.header("X-XSRF-TOKEN", token);
-        }
-        return responseBuilder.body(Map.of("token", token));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(Map.of("token", token));
     }
 
     @PostMapping("/signup")

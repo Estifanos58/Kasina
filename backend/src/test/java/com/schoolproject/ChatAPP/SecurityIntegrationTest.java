@@ -1,5 +1,6 @@
 package com.schoolproject.ChatAPP;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.schoolproject.ChatAPP.model.Attachment;
 import com.schoolproject.ChatAPP.model.Channel;
 import com.schoolproject.ChatAPP.model.Message;
@@ -66,6 +67,8 @@ class SecurityIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
     @MockitoBean
     private MongoTemplate mongoTemplate;
 
@@ -107,16 +110,17 @@ class SecurityIntegrationTest {
                         .content("{\"id\":\"bob-2\"}"))
                 .andExpect(status().isForbidden());
 
-        // 2. Fetch CSRF token from /api/auth/csrf
+        // 2. Fetch CSRF token from /api/auth/csrf (exclusively in JSON body + XSRF-TOKEN cookie)
         MvcResult csrfResult = mockMvc.perform(get("/api/auth/csrf"))
                 .andExpect(status().isOk())
-                .andExpect(header().exists("X-XSRF-TOKEN"))
+                .andExpect(header().doesNotExist("X-XSRF-TOKEN"))
                 .andReturn();
 
         Cookie xsrfCookie = csrfResult.getResponse().getCookie("XSRF-TOKEN");
-        String xsrfHeader = csrfResult.getResponse().getHeader("X-XSRF-TOKEN");
+        String xsrfToken = objectMapper.readTree(csrfResult.getResponse().getContentAsString()).get("token").asText();
         assertNotNull(xsrfCookie);
-        assertNotNull(xsrfHeader);
+        assertNotNull(xsrfToken);
+        assertEquals(xsrfCookie.getValue(), xsrfToken);
 
         when(messageRepository.findDirectMessagesPage("alice-1", "bob-2", null, null, 51))
                 .thenReturn(List.of());
@@ -124,15 +128,22 @@ class SecurityIntegrationTest {
         // 3. Cookie-authenticated POST WITH matching XSRF-TOKEN cookie and X-XSRF-TOKEN header -> 200 OK
         mockMvc.perform(post("/api/messages/get-messages")
                         .cookie(new Cookie("jwt", token), xsrfCookie)
-                        .header("X-XSRF-TOKEN", xsrfHeader)
+                        .header("X-XSRF-TOKEN", xsrfToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"id\":\"bob-2\"}"))
                 .andExpect(status().isOk());
 
-        // 4. Cookie-authenticated POST WITH mismatched XSRF-TOKEN cookie and X-XSRF-TOKEN header -> 403 Forbidden
+        // 4. Cookie-authenticated POST WITH mismatched or duplicate comma-separated X-XSRF-TOKEN header -> 403 Forbidden
         mockMvc.perform(post("/api/messages/get-messages")
                         .cookie(new Cookie("jwt", token), xsrfCookie)
                         .header("X-XSRF-TOKEN", "mismatched-stale-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"bob-2\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/messages/get-messages")
+                        .cookie(new Cookie("jwt", token), xsrfCookie)
+                        .header("X-XSRF-TOKEN", "stale-token, " + xsrfToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"id\":\"bob-2\"}"))
                 .andExpect(status().isForbidden());
@@ -142,27 +153,23 @@ class SecurityIntegrationTest {
     void testCsrfEndpointMatchesCookieAndSynchronizesSubsequentRequests() throws Exception {
         MvcResult firstResult = mockMvc.perform(get("/api/auth/csrf"))
                 .andExpect(status().isOk())
-                .andExpect(header().exists("X-XSRF-TOKEN"))
+                .andExpect(header().doesNotExist("X-XSRF-TOKEN"))
                 .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
                 .andReturn();
 
         Cookie xsrfCookie = firstResult.getResponse().getCookie("XSRF-TOKEN");
-        String headerToken = firstResult.getResponse().getHeader("X-XSRF-TOKEN");
         assertNotNull(xsrfCookie);
-        assertNotNull(headerToken);
-        assertEquals(xsrfCookie.getValue(), headerToken);
         assertEquals("/", xsrfCookie.getPath());
 
         String body = firstResult.getResponse().getContentAsString();
-        assertEquals("{\"token\":\"" + xsrfCookie.getValue() + "\"}", body);
+        String jsonToken = objectMapper.readTree(body).get("token").asText();
+        assertEquals(xsrfCookie.getValue(), jsonToken);
 
-        // Calling /api/auth/csrf again with the existing XSRF-TOKEN cookie must return the exact same token
-        MvcResult secondResult = mockMvc.perform(get("/api/auth/csrf").cookie(xsrfCookie))
+        // Calling /api/auth/csrf again with the existing XSRF-TOKEN cookie must return the exact same token in JSON body
+        mockMvc.perform(get("/api/auth/csrf").cookie(xsrfCookie))
                 .andExpect(status().isOk())
-                .andExpect(header().string("X-XSRF-TOKEN", xsrfCookie.getValue()))
-                .andExpect(jsonPath("$.token").value(xsrfCookie.getValue()))
-                .andReturn();
-        assertEquals(xsrfCookie.getValue(), secondResult.getResponse().getHeader("X-XSRF-TOKEN"));
+                .andExpect(header().doesNotExist("X-XSRF-TOKEN"))
+                .andExpect(jsonPath("$.token").value(xsrfCookie.getValue()));
     }
 
     @Test
@@ -195,9 +202,10 @@ class SecurityIntegrationTest {
         // 1. Fetch CSRF token
         MvcResult csrfResult = mockMvc.perform(get("/api/auth/csrf"))
                 .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("X-XSRF-TOKEN"))
                 .andReturn();
         Cookie xsrfCookie = csrfResult.getResponse().getCookie("XSRF-TOKEN");
-        String xsrfToken = csrfResult.getResponse().getHeader("X-XSRF-TOKEN");
+        String xsrfToken = objectMapper.readTree(csrfResult.getResponse().getContentAsString()).get("token").asText();
         assertNotNull(xsrfCookie);
         assertEquals(xsrfCookie.getValue(), xsrfToken);
 
