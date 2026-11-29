@@ -49,7 +49,8 @@ const getFileUrl = (url) => {
 
 const checkImage = (filePath) => {
   if (!filePath) return false;
-  return /\.(jpg|jpeg|png|gif|webp)$/i.test(filePath);
+  const cleanPath = filePath.split(/[?#]/)[0];
+  return /\.(jpg|jpeg|png|gif|webp)$/i.test(cleanPath);
 };
 
 const getFileName = (filePath) => {
@@ -578,8 +579,10 @@ const MessageContainer = () => {
         setIsDownloading(true);
         setFileDownloadProgress(0);
         const url = getFileUrl(file);
+        const isExternalUrl = /^https?:\/\//i.test(file) && (!HOST || !url.startsWith(HOST));
         const response = await apiClient.get(url, {
           responseType: "blob",
+          withCredentials: !isExternalUrl,
           onDownloadProgress: (progressEvent) => {
             const { loaded, total } = progressEvent;
             if (total) {

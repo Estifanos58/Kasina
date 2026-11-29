@@ -8,6 +8,7 @@ import com.schoolproject.ChatAPP.repository.AttachmentRepository;
 import com.schoolproject.ChatAPP.repository.ChannelRepository;
 import com.schoolproject.ChatAPP.repository.MessageRepository;
 import com.schoolproject.ChatAPP.responses.ErrorResponse;
+import com.schoolproject.ChatAPP.service.CloudinaryStorageService;
 import com.schoolproject.ChatAPP.service.FileValidationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,6 +55,9 @@ public class FileController {
 
     @Autowired
     private ChannelRepository channelRepository;
+
+    @Autowired(required = false)
+    private CloudinaryStorageService cloudinaryStorageService;
 
     @PostMapping("/api/messages/upload-file")
     public ResponseEntity<?> uploadFile(
@@ -92,31 +97,45 @@ public class FileController {
         }
 
         try {
-            String dateDir = String.valueOf(System.currentTimeMillis());
-            Path baseDir = Paths.get(uploadDir).normalize().toAbsolutePath();
-            Path targetDir = baseDir.resolve(dateDir).normalize();
-            if (!targetDir.startsWith(baseDir)) {
-                return ResponseEntity.badRequest()
-                        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Invalid file destination"));
+            String storedPath;
+            String storedName;
+
+            if (cloudinaryStorageService != null && cloudinaryStorageService.isCloudinaryEnabled()) {
+                CloudinaryStorageService.UploadResult uploadResult = cloudinaryStorageService.upload(
+                        file,
+                        validated.getSanitizedFilename(),
+                        validated.getMimeType()
+                );
+                storedPath = uploadResult.getSecureUrl();
+                storedName = uploadResult.getPublicId();
+            } else {
+                String dateDir = String.valueOf(System.currentTimeMillis());
+                Path baseDir = Paths.get(uploadDir).normalize().toAbsolutePath();
+                Path targetDir = baseDir.resolve(dateDir).normalize();
+                if (!targetDir.startsWith(baseDir)) {
+                    return ResponseEntity.badRequest()
+                            .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Invalid file destination"));
+                }
+                Files.createDirectories(targetDir);
+
+                String uniqueFilename = UUID.randomUUID() + "_" + validated.getSanitizedFilename();
+                Path targetPath = targetDir.resolve(uniqueFilename).normalize();
+
+                if (!targetPath.startsWith(targetDir)) {
+                    return ResponseEntity.badRequest()
+                            .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Invalid file destination"));
+                }
+
+                Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+
+                storedPath = "uploads/files/" + dateDir + "/" + uniqueFilename;
+                storedName = uniqueFilename;
             }
-            Files.createDirectories(targetDir);
-
-            String uniqueFilename = UUID.randomUUID() + "_" + validated.getSanitizedFilename();
-            Path targetPath = targetDir.resolve(uniqueFilename).normalize();
-
-            if (!targetPath.startsWith(targetDir)) {
-                return ResponseEntity.badRequest()
-                        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Invalid file destination"));
-            }
-
-            Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
-
-            String relativeUrl = "uploads/files/" + dateDir + "/" + uniqueFilename;
 
             Attachment attachment = new Attachment(
-                    relativeUrl,
+                    storedPath,
                     validated.getSanitizedFilename(),
-                    uniqueFilename,
+                    storedName,
                     validated.getMimeType(),
                     file.getSize(),
                     userId,
@@ -125,17 +144,17 @@ public class FileController {
             );
             attachmentRepository.save(attachment);
 
-            logger.info("File uploaded successfully by user {}: {} ({})", userId, uniqueFilename, validated.getMimeType());
+            logger.info("File uploaded successfully by user {}: {} ({})", userId, storedName, validated.getMimeType());
 
             Map<String, Object> response = new HashMap<>();
-            response.put("filePath", relativeUrl);
+            response.put("filePath", storedPath);
             response.put("fileName", validated.getSanitizedFilename());
             response.put("contentType", validated.getMimeType());
             response.put("size", file.getSize());
             response.put("message", "File uploaded successfully");
             return ResponseEntity.ok(response);
 
-        } catch (IOException e) {
+        } catch (IOException | IllegalStateException e) {
             logger.error("Failed to store uploaded file", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new ErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR.value(), "Failed to store uploaded file"));
@@ -162,7 +181,22 @@ public class FileController {
         String fileName = pathFileName;
 
         if (queryPath != null && !queryPath.trim().isEmpty()) {
-            String clean = queryPath.replace("\\", "/").replaceAll("^/+", "");
+            String trimmedQuery = queryPath.trim();
+            if (trimmedQuery.startsWith("https://") || trimmedQuery.startsWith("http://")) {
+                String userId = principal.getUserId();
+                Optional<Attachment> attachmentOpt = attachmentRepository.findByFilePath(trimmedQuery);
+                List<Message> linkedMessages = messageRepository.findByFileUrl(trimmedQuery);
+                if (!isUserAuthorizedForFile(userId, attachmentOpt.orElse(null), linkedMessages)) {
+                    logger.warn("User {} denied access to private Cloudinary attachment {}", userId, trimmedQuery);
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                            .body(new ErrorResponse(HttpStatus.FORBIDDEN.value(), "Not authorized to access this attachment"));
+                }
+                return ResponseEntity.status(HttpStatus.FOUND)
+                        .location(URI.create(trimmedQuery))
+                        .build();
+            }
+
+            String clean = trimmedQuery.replace("\\", "/").replaceAll("^/+", "");
             if (clean.contains("..")) {
                 return ResponseEntity.badRequest()
                         .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Invalid file path"));

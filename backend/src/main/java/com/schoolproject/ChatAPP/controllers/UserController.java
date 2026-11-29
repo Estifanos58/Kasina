@@ -92,7 +92,8 @@ public class UserController {
                     || lowerImg.startsWith("data:image/jpg;base64,")
                     || lowerImg.startsWith("data:image/webp;base64,")
                     || lowerImg.startsWith("data:image/gif;base64,");
-            boolean validUploadPath = img.startsWith("uploads/files/") && !img.contains("..");
+            boolean validUploadPath = (img.startsWith("uploads/files/") && !img.contains(".."))
+                    || img.startsWith("https://res.cloudinary.com/");
             if (!validDataUrl && !validUploadPath) {
                 return ResponseEntity.badRequest()
                         .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Unsupported profile image format"));

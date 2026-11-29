@@ -8,6 +8,7 @@ import com.schoolproject.ChatAPP.model.User;
 import com.schoolproject.ChatAPP.repository.AttachmentRepository;
 import com.schoolproject.ChatAPP.repository.ChannelRepository;
 import com.schoolproject.ChatAPP.repository.MessageRepository;
+import com.schoolproject.ChatAPP.service.CloudinaryStorageService;
 import com.schoolproject.ChatAPP.service.FileValidationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,8 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -264,5 +267,44 @@ class FileControllerTest {
     void testPathTraversalRejected() throws Exception {
         mockMvc.perform(get("/uploads/files/..%2F..%2Fetc/passwd"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void testUploadUsesCloudinaryWhenEnabledAndDownloadRedirectsAuthorizedUser() throws Exception {
+        CloudinaryStorageService mockCloudinary = mock(CloudinaryStorageService.class);
+        String cloudinaryUrl = "https://res.cloudinary.com/duxn1hn1t/image/upload/v1/kasina/img-1.png";
+        when(mockCloudinary.isCloudinaryEnabled()).thenReturn(true);
+        when(mockCloudinary.upload(any(), eq("photo.png"), eq("image/png")))
+                .thenReturn(new CloudinaryStorageService.UploadResult(cloudinaryUrl, "kasina/img-1"));
+        ReflectionTestUtils.setField(fileController, "cloudinaryStorageService", mockCloudinary);
+
+        when(attachmentRepository.save(any(Attachment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "photo.png",
+                MediaType.IMAGE_PNG_VALUE,
+                VALID_PNG_BYTES
+        );
+
+        mockMvc.perform(multipart("/api/messages/upload-file")
+                        .file(file)
+                        .param("recipientId", "bob"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.filePath").value(cloudinaryUrl))
+                .andExpect(jsonPath("$.fileName").value("photo.png"));
+
+        Attachment saved = new Attachment(cloudinaryUrl, "photo.png", "kasina/img-1", "image/png", VALID_PNG_BYTES.length, "uploader-1", "bob", null);
+        when(attachmentRepository.findByFilePath(cloudinaryUrl)).thenReturn(Optional.of(saved));
+        when(messageRepository.findByFileUrl(cloudinaryUrl)).thenReturn(List.of());
+
+        currentPrincipal = new UserPrincipal("bob", "bob@example.com");
+        mockMvc.perform(get("/api/messages/download-file").param("path", cloudinaryUrl))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", cloudinaryUrl));
+
+        currentPrincipal = new UserPrincipal("outsider", "outsider@example.com");
+        mockMvc.perform(get("/api/messages/download-file").param("path", cloudinaryUrl))
+                .andExpect(status().isForbidden());
     }
 }

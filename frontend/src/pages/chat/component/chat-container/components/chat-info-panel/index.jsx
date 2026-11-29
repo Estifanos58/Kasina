@@ -180,8 +180,11 @@ const ChatInfoPanel = () => {
 
   const handleDownloadFile = async (fileUrl) => {
     try {
-      const response = await apiClient.get(getFileUrl(fileUrl), {
+      const resolvedUrl = getFileUrl(fileUrl);
+      const isExternalUrl = /^https?:\/\//i.test(fileUrl) && (!HOST || !resolvedUrl.startsWith(HOST));
+      const response = await apiClient.get(resolvedUrl, {
         responseType: "blob",
+        withCredentials: !isExternalUrl,
       });
       const urlBlob = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement("a");
