@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -63,8 +64,13 @@ public class AuthController {
 
     @GetMapping("/csrf")
     public ResponseEntity<Map<String, String>> csrf(CsrfToken csrfToken) {
-        String token = csrfToken != null ? csrfToken.getToken() : "";
-        return ResponseEntity.ok(Map.of("token", token));
+        String token = csrfToken != null && csrfToken.getToken() != null ? csrfToken.getToken() : "";
+        ResponseEntity.BodyBuilder responseBuilder = ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore());
+        if (!token.isEmpty()) {
+            responseBuilder.header("X-XSRF-TOKEN", token);
+        }
+        return responseBuilder.body(Map.of("token", token));
     }
 
     @PostMapping("/signup")

@@ -59,7 +59,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public CookieCsrfTokenRepository csrfTokenRepository() {
         CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfTokenRepository.setCookiePath("/");
         csrfTokenRepository.setCookieCustomizer(builder -> builder
@@ -67,6 +67,12 @@ public class SecurityConfig {
                 .sameSite(cookieSameSite)
                 .path("/")
         );
+        return csrfTokenRepository;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        CookieCsrfTokenRepository csrfTokenRepository = csrfTokenRepository();
 
         // Use raw token handler for SPA Double-Submit Cookie (XSRF-TOKEN cookie <-> X-XSRF-TOKEN header)
         CsrfTokenRequestAttributeHandler requestHandler = new CsrfTokenRequestAttributeHandler();

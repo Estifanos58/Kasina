@@ -1,6 +1,7 @@
 package com.schoolproject.ChatAPP;
 
 import com.schoolproject.ChatAPP.model.Attachment;
+import com.schoolproject.ChatAPP.model.Channel;
 import com.schoolproject.ChatAPP.model.Message;
 import com.schoolproject.ChatAPP.model.User;
 import com.schoolproject.ChatAPP.repository.AttachmentRepository;
@@ -18,6 +19,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -29,10 +32,12 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -57,6 +62,9 @@ class SecurityIntegrationTest {
 
     @Autowired
     private JwtUtil jwtUtil;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @MockitoBean
     private MongoTemplate mongoTemplate;
@@ -119,6 +127,149 @@ class SecurityIntegrationTest {
                         .header("X-XSRF-TOKEN", xsrfHeader)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"id\":\"bob-2\"}"))
+                .andExpect(status().isOk());
+
+        // 4. Cookie-authenticated POST WITH mismatched XSRF-TOKEN cookie and X-XSRF-TOKEN header -> 403 Forbidden
+        mockMvc.perform(post("/api/messages/get-messages")
+                        .cookie(new Cookie("jwt", token), xsrfCookie)
+                        .header("X-XSRF-TOKEN", "mismatched-stale-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"bob-2\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void testCsrfEndpointMatchesCookieAndSynchronizesSubsequentRequests() throws Exception {
+        MvcResult firstResult = mockMvc.perform(get("/api/auth/csrf"))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("X-XSRF-TOKEN"))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andReturn();
+
+        Cookie xsrfCookie = firstResult.getResponse().getCookie("XSRF-TOKEN");
+        String headerToken = firstResult.getResponse().getHeader("X-XSRF-TOKEN");
+        assertNotNull(xsrfCookie);
+        assertNotNull(headerToken);
+        assertEquals(xsrfCookie.getValue(), headerToken);
+        assertEquals("/", xsrfCookie.getPath());
+
+        String body = firstResult.getResponse().getContentAsString();
+        assertEquals("{\"token\":\"" + xsrfCookie.getValue() + "\"}", body);
+
+        // Calling /api/auth/csrf again with the existing XSRF-TOKEN cookie must return the exact same token
+        MvcResult secondResult = mockMvc.perform(get("/api/auth/csrf").cookie(xsrfCookie))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-XSRF-TOKEN", xsrfCookie.getValue()))
+                .andExpect(jsonPath("$.token").value(xsrfCookie.getValue()))
+                .andReturn();
+        assertEquals(xsrfCookie.getValue(), secondResult.getResponse().getHeader("X-XSRF-TOKEN"));
+    }
+
+    @Test
+    void testLoginFollowedByAuthenticatedMutationsAndGetRequests() throws Exception {
+        User alice = new User();
+        alice.setId("alice-1");
+        alice.setEmail("alice@example.com");
+        alice.setPassword(passwordEncoder.encode("secret123"));
+        alice.setProfileSetup(true);
+
+        User bob = new User();
+        bob.setId("bob-2");
+        bob.setEmail("bob@example.com");
+        bob.setProfileSetup(true);
+
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(alice));
+        when(userRepository.findById("alice-1")).thenReturn(Optional.of(alice));
+        when(userRepository.findAllById(List.of("bob-2"))).thenReturn(List.of(bob));
+        when(messageRepository.findDirectMessagesPage("alice-1", "bob-2", null, null, 51))
+                .thenReturn(List.of());
+        when(channelRepository.findByAdmin_IdOrMembers_IdOrderByUpdatedAtDesc("alice-1", "alice-1"))
+                .thenReturn(List.of());
+        when(channelRepository.save(any(Channel.class))).thenAnswer(inv -> {
+            Channel ch = inv.getArgument(0);
+            ch.setId("chan-1");
+            return ch;
+        });
+        when(attachmentRepository.save(any(Attachment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // 1. Fetch CSRF token
+        MvcResult csrfResult = mockMvc.perform(get("/api/auth/csrf"))
+                .andExpect(status().isOk())
+                .andReturn();
+        Cookie xsrfCookie = csrfResult.getResponse().getCookie("XSRF-TOKEN");
+        String xsrfToken = csrfResult.getResponse().getHeader("X-XSRF-TOKEN");
+        assertNotNull(xsrfCookie);
+        assertEquals(xsrfCookie.getValue(), xsrfToken);
+
+        // 2. Login with CSRF cookie + header
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .cookie(xsrfCookie)
+                        .header("X-XSRF-TOKEN", xsrfToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"alice@example.com\",\"password\":\"secret123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        Cookie jwtCookie = loginResult.getResponse().getCookie("jwt");
+        assertNotNull(jwtCookie);
+
+        // 3. Direct-message history (POST /api/messages/get-messages)
+        mockMvc.perform(post("/api/messages/get-messages")
+                        .cookie(jwtCookie, xsrfCookie)
+                        .header("X-XSRF-TOKEN", xsrfToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"bob-2\"}"))
+                .andExpect(status().isOk());
+
+        // 4. Mark conversation read (POST /api/messages/mark-read)
+        mockMvc.perform(post("/api/messages/mark-read")
+                        .cookie(jwtCookie, xsrfCookie)
+                        .header("X-XSRF-TOKEN", xsrfToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"chatType\":\"contact\",\"targetId\":\"bob-2\"}"))
+                .andExpect(status().isOk());
+
+        // 5. Channel creation (POST /api/channels/create-channel)
+        mockMvc.perform(post("/api/channels/create-channel")
+                        .cookie(jwtCookie, xsrfCookie)
+                        .header("X-XSRF-TOKEN", xsrfToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"General\",\"members\":[\"bob-2\"]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("General"));
+
+        // 6. File upload (multipart POST /api/messages/upload-file)
+        byte[] pngBytes = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        MockMultipartFile file = new MockMultipartFile("file", "photo.png", "image/png", pngBytes);
+        mockMvc.perform(multipart("/api/messages/upload-file")
+                        .file(file)
+                        .param("recipientId", "bob-2")
+                        .cookie(jwtCookie, xsrfCookie)
+                        .header("X-XSRF-TOKEN", xsrfToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fileName").value("photo.png"));
+
+        // 7. Missing or incorrect CSRF header rejected with 403 on mutations
+        mockMvc.perform(post("/api/channels/create-channel")
+                        .cookie(jwtCookie, xsrfCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Blocked\",\"members\":[\"bob-2\"]}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/channels/create-channel")
+                        .cookie(jwtCookie, xsrfCookie)
+                        .header("X-XSRF-TOKEN", "wrong-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Blocked\",\"members\":[\"bob-2\"]}"))
+                .andExpect(status().isForbidden());
+
+        // 8. GET requests remain unaffected by CSRF protection (no XSRF-TOKEN cookie or header needed)
+        mockMvc.perform(get("/api/user/info")
+                        .cookie(jwtCookie))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/channels/user-channels")
+                        .cookie(jwtCookie))
                 .andExpect(status().isOk());
     }
 

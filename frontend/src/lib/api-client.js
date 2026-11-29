@@ -41,26 +41,42 @@ export const apiClient = axios.create({
   xsrfHeaderName: "X-XSRF-TOKEN",
 });
 
-async function ensureCsrfToken() {
-  const existing = getCsrfToken();
-  if (existing) {
-    return existing;
+function extractHeaderCsrfToken(headers) {
+  if (!headers) return null;
+  if (typeof headers.get === "function") {
+    const value = headers.get("x-xsrf-token");
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
   }
+  const direct = headers["x-xsrf-token"] || headers["X-XSRF-TOKEN"];
+  if (typeof direct === "string" && direct.trim()) {
+    return direct.trim();
+  }
+  return null;
+}
+
+export async function fetchCsrfToken() {
   if (!csrfFetchPromise) {
     csrfFetchPromise = apiClient
-      .get(CSRF_ROUTE)
+      .get(CSRF_ROUTE, { withCredentials: true })
       .then((res) => {
         const token =
-          res?.headers?.["x-xsrf-token"] ||
-          res?.data?.token ||
-          readCookie("XSRF-TOKEN") ||
-          null;
-        if (token) {
-          cachedCsrfToken = token;
+          extractHeaderCsrfToken(res?.headers) ||
+          (typeof res?.data?.token === "string" && res.data.token.trim()
+            ? res.data.token.trim()
+            : null);
+        if (!token) {
+          cachedCsrfToken = null;
+          throw new Error("Failed to obtain CSRF token from server.");
         }
+        cachedCsrfToken = token;
         return token;
       })
-      .catch(() => null)
+      .catch((error) => {
+        cachedCsrfToken = null;
+        throw error;
+      })
       .finally(() => {
         csrfFetchPromise = null;
       });
@@ -71,8 +87,8 @@ async function ensureCsrfToken() {
 apiClient.interceptors.request.use(async (config) => {
   const method = (config.method || "get").toLowerCase();
   if (MUTATING_METHODS.has(method)) {
-    const token = await ensureCsrfToken();
-    if (token) {
+    if (!config._csrfRetried || !config.headers?.["X-XSRF-TOKEN"]) {
+      const token = await fetchCsrfToken();
       config.headers = config.headers || {};
       config.headers["X-XSRF-TOKEN"] = token;
     }
@@ -82,14 +98,14 @@ apiClient.interceptors.request.use(async (config) => {
 
 apiClient.interceptors.response.use(
   (response) => {
-    const headerToken = response?.headers?.["x-xsrf-token"];
+    const headerToken = extractHeaderCsrfToken(response?.headers);
     if (headerToken) {
       cachedCsrfToken = headerToken;
     }
     return response;
   },
   async (error) => {
-    const headerToken = error?.response?.headers?.["x-xsrf-token"];
+    const headerToken = extractHeaderCsrfToken(error?.response?.headers);
     if (headerToken) {
       cachedCsrfToken = headerToken;
     }
@@ -106,12 +122,10 @@ apiClient.interceptors.response.use(
     ) {
       originalRequest._csrfRetried = true;
       cachedCsrfToken = null;
-      const freshToken = await ensureCsrfToken();
-      if (freshToken) {
-        originalRequest.headers = originalRequest.headers || {};
-        originalRequest.headers["X-XSRF-TOKEN"] = freshToken;
-        return apiClient(originalRequest);
-      }
+      const freshToken = await fetchCsrfToken();
+      originalRequest.headers = originalRequest.headers || {};
+      originalRequest.headers["X-XSRF-TOKEN"] = freshToken;
+      return apiClient(originalRequest);
     }
 
     // Notify app when an authenticated session expires (skip auth endpoints)
