@@ -5,6 +5,7 @@ import com.schoolproject.ChatAPP.model.Message;
 import com.schoolproject.ChatAPP.model.User;
 import com.schoolproject.ChatAPP.repository.AttachmentRepository;
 import com.schoolproject.ChatAPP.repository.ChannelRepository;
+import com.schoolproject.ChatAPP.repository.ConversationReadStateRepository;
 import com.schoolproject.ChatAPP.repository.MessageRepository;
 import com.schoolproject.ChatAPP.repository.UserRepository;
 import com.schoolproject.ChatAPP.util.JwtUtil;
@@ -59,6 +60,9 @@ class SecurityIntegrationTest {
 
     @MockitoBean
     private MongoTemplate mongoTemplate;
+
+    @MockitoBean
+    private ConversationReadStateRepository conversationReadStateRepository;
 
     @MockitoBean
     private org.springframework.data.mongodb.gridfs.GridFsTemplate gridFsTemplate;

@@ -4,8 +4,9 @@ import { cn, formatSidebarTime, getDisplayName } from "@/lib/utils";
 import UserAvatar from "@/components/user-avatar";
 
 function ContactList({ contacts, isChannel = false }) {
-  const { selectedChatType, selectedChatData, selectConversation } =
+  const { selectedChatType, selectedChatData, selectConversation, userInfo } =
     useAppStore();
+  const currentUserId = userInfo?.id;
 
   const handleClick = (contact) => {
     const nextType = isChannel ? "channel" : "contact";
@@ -32,13 +33,32 @@ function ContactList({ contacts, isChannel = false }) {
           selectedChatType === expectedType &&
           selectedChatData?.id === contact?.id;
         const displayName = getDisplayName(contact, isChannel);
-        const timeLabel = !isChannel
-          ? formatSidebarTime(contact?.lastMessageTime)
-          : "";
+        const timeLabel = formatSidebarTime(
+          contact?.lastMessageTime || (isChannel ? contact?.updatedAt : null)
+        );
         const memberCount =
           isChannel && Array.isArray(contact?.members)
             ? contact.members.length
             : null;
+        const unreadCount = Number(contact?.unreadCount || 0);
+        const hasUnread = unreadCount > 0 && !isActive;
+
+        let subtitleText = "";
+        if (contact?.lastMessage) {
+          if (contact?.lastMessageType === "system") {
+            subtitleText = contact.lastMessage;
+          } else if (currentUserId && contact?.lastMessageSender === currentUserId) {
+            subtitleText = `You: ${contact.lastMessage}`;
+          } else if (isChannel && contact?.lastMessageSenderName) {
+            subtitleText = `${contact.lastMessageSenderName}: ${contact.lastMessage}`;
+          } else {
+            subtitleText = contact.lastMessage;
+          }
+        } else if (!isChannel && contact?.email && displayName !== contact.email) {
+          subtitleText = contact.email;
+        } else if (isChannel && memberCount !== null) {
+          subtitleText = `${memberCount} ${memberCount === 1 ? "member" : "members"}`;
+        }
 
         return (
           <button
@@ -77,26 +97,43 @@ function ContactList({ contacts, isChannel = false }) {
                 <span
                   className={cn(
                     "text-[13.5px] truncate leading-tight",
-                    isActive ? "font-semibold text-zinc-50" : "font-medium"
+                    isActive || hasUnread
+                      ? "font-semibold text-zinc-50"
+                      : "font-medium"
                   )}
                 >
                   {displayName}
                 </span>
                 {timeLabel && (
-                  <span className="text-[11px] font-mono text-zinc-500 tabular-nums shrink-0">
+                  <span
+                    className={cn(
+                      "text-[11px] font-mono tabular-nums shrink-0",
+                      hasUnread ? "text-emerald-400 font-medium" : "text-zinc-500"
+                    )}
+                  >
                     {timeLabel}
                   </span>
                 )}
               </div>
-              {!isChannel && contact?.email && displayName !== contact.email && (
-                <p className="text-[11.5px] text-zinc-500 truncate mt-0.5 leading-tight">
-                  {contact.email}
-                </p>
-              )}
-              {isChannel && memberCount !== null && (
-                <p className="text-[11.5px] text-zinc-500 truncate mt-0.5 leading-tight">
-                  {memberCount} {memberCount === 1 ? "member" : "members"}
-                </p>
+              {(subtitleText || hasUnread) && (
+                <div className="flex items-center justify-between gap-2 mt-0.5">
+                  <p
+                    className={cn(
+                      "text-[11.5px] truncate leading-tight",
+                      hasUnread ? "text-zinc-200 font-medium" : "text-zinc-500"
+                    )}
+                  >
+                    {subtitleText}
+                  </p>
+                  {hasUnread && (
+                    <span
+                      aria-label={`${unreadCount} unread messages`}
+                      className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-emerald-500 text-[10.5px] font-semibold text-zinc-950 tabular-nums shrink-0"
+                    >
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </button>

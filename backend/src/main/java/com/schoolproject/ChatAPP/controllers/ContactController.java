@@ -1,7 +1,9 @@
 package com.schoolproject.ChatAPP.controllers;
 
 import com.schoolproject.ChatAPP.config.UserPrincipal;
+import com.schoolproject.ChatAPP.model.ConversationReadState;
 import com.schoolproject.ChatAPP.model.User;
+import com.schoolproject.ChatAPP.repository.ConversationReadStateRepository;
 import com.schoolproject.ChatAPP.repository.DmContactSummary;
 import com.schoolproject.ChatAPP.repository.MessageRepository;
 import com.schoolproject.ChatAPP.repository.UserRepository;
@@ -18,6 +20,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -35,6 +38,9 @@ public class ContactController {
 
     @Autowired
     private MessageRepository messageRepository;
+
+    @Autowired(required = false)
+    private ConversationReadStateRepository readStateRepository;
 
     @PostMapping("/search")
     public ResponseEntity<?> searchContacts(
@@ -125,11 +131,13 @@ public class ContactController {
                 .stream()
                 .collect(Collectors.toMap(User::getId, u -> u, (first, second) -> first));
 
+        Map<String, Instant> readAtByKey = loadReadStates(userId);
+
         List<ContactResponseDTO> response = summaries.stream()
                 .filter(s -> s.getContactId() != null && userMap.containsKey(s.getContactId()))
                 .map(s -> {
                     User contact = userMap.get(s.getContactId());
-                    return new ContactResponseDTO(
+                    ContactResponseDTO dto = new ContactResponseDTO(
                             contact.getId(),
                             contact.getEmail(),
                             contact.getFirstname(),
@@ -138,6 +146,14 @@ public class ContactController {
                             contact.getColor(),
                             s.getLastMessageTime()
                     );
+                    dto.setLastMessageId(s.getLastMessageId());
+                    dto.setLastMessageType(s.getLastMessageType());
+                    dto.setLastMessageSender(s.getLastMessageSender());
+                    dto.setLastMessage(formatMessagePreview(s.getLastMessageType(), s.getLastMessage()));
+
+                    Instant lastReadAt = readAtByKey.get("contact:" + contact.getId());
+                    dto.setUnreadCount(messageRepository.countUnreadDirectMessages(userId, contact.getId(), lastReadAt));
+                    return dto;
                 })
                 .sorted((a, b) -> {
                     if (a.getLastMessageTime() == null && b.getLastMessageTime() == null) return 0;
@@ -175,6 +191,30 @@ public class ContactController {
         }
 
         return ResponseEntity.ok(UserDTO.fromEntity(user.get()));
+    }
+
+    private Map<String, Instant> loadReadStates(String userId) {
+        if (readStateRepository == null) {
+            return Collections.emptyMap();
+        }
+        List<ConversationReadState> states = readStateRepository.findByUserId(userId);
+        if (states == null || states.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, Instant> map = new HashMap<>();
+        for (ConversationReadState state : states) {
+            if (state != null && state.getConversationKey() != null && state.getLastReadAt() != null) {
+                map.put(state.getConversationKey(), state.getLastReadAt());
+            }
+        }
+        return map;
+    }
+
+    private String formatMessagePreview(String messageType, String content) {
+        if ("file".equals(messageType)) {
+            return "Sent an attachment";
+        }
+        return content;
     }
 
     private int clampLimit(int limit) {

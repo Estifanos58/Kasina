@@ -16,6 +16,7 @@ export function createReliableSocketManager({
   onStatusChange = () => {},
   onDirectMessage = () => {},
   onChannelMessage = () => {},
+  onChannelAdded = () => {},
   onAck = () => {},
   onServerError = () => {},
   onOptimisticMessage = () => {},
@@ -208,6 +209,16 @@ export function createReliableSocketManager({
                 handleIncomingPayload(JSON.parse(frame.body), onChannelMessage);
               } catch (err) {
                 console.error("Failed to parse channel message:", err);
+              }
+            })
+          );
+
+          subscriptions.push(
+            nextClient.subscribe("/user/queue/channels", (frame) => {
+              try {
+                onChannelAdded(JSON.parse(frame.body));
+              } catch (err) {
+                console.error("Failed to parse channel update:", err);
               }
             })
           );

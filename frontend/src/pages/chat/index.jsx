@@ -5,11 +5,13 @@ import { useAppStore } from "@/store";
 import ContactContainer from "./component/contact-container";
 import EmptyChatContainer from "./component/empty-chat-container";
 import ChatContainer from "./component/chat-container";
+import ChatInfoPanel from "./component/chat-container/components/chat-info-panel";
 
 const Chat = () => {
   const {
     userInfo,
     selectedChatType,
+    showChatInfo,
     isUploading,
     isDownloading,
     fileUploadProgress,
@@ -41,6 +43,7 @@ const Chat = () => {
         } flex-1 min-w-0 h-full`}
       >
         {selectedChatType ? <ChatContainer /> : <EmptyChatContainer />}
+        {selectedChatType && showChatInfo && <ChatInfoPanel />}
       </div>
 
       {/* Non-blocking floating transfer indicator */}

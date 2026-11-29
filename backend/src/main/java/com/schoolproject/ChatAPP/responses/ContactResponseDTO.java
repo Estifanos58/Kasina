@@ -11,6 +11,11 @@ public class ContactResponseDTO {
     private String image;
     private int color;
     private Instant lastMessageTime;
+    private String lastMessage;
+    private String lastMessageType;
+    private String lastMessageSender;
+    private String lastMessageId;
+    private long unreadCount;
 
     public ContactResponseDTO() {}
 
@@ -88,5 +93,45 @@ public class ContactResponseDTO {
 
     public void setLastMessageTime(Instant lastMessageTime) {
         this.lastMessageTime = lastMessageTime;
+    }
+
+    public String getLastMessage() {
+        return lastMessage;
+    }
+
+    public void setLastMessage(String lastMessage) {
+        this.lastMessage = lastMessage;
+    }
+
+    public String getLastMessageType() {
+        return lastMessageType;
+    }
+
+    public void setLastMessageType(String lastMessageType) {
+        this.lastMessageType = lastMessageType;
+    }
+
+    public String getLastMessageSender() {
+        return lastMessageSender;
+    }
+
+    public void setLastMessageSender(String lastMessageSender) {
+        this.lastMessageSender = lastMessageSender;
+    }
+
+    public String getLastMessageId() {
+        return lastMessageId;
+    }
+
+    public void setLastMessageId(String lastMessageId) {
+        this.lastMessageId = lastMessageId;
+    }
+
+    public long getUnreadCount() {
+        return unreadCount;
+    }
+
+    public void setUnreadCount(long unreadCount) {
+        this.unreadCount = unreadCount;
     }
 }

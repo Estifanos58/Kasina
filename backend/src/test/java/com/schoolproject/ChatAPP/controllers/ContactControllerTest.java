@@ -82,9 +82,11 @@ class ContactControllerTest {
         Instant yesterdayNight = Instant.parse("2026-11-16T23:00:00Z");
 
         when(messageRepository.findRecentDmContacts("me-1", 100)).thenReturn(List.of(
-                new DmContactSummary("user-A", todayMorning),
-                new DmContactSummary("user-B", yesterdayNight)
+                summaryWithPreview("user-A", todayMorning, "Hey Alice!", "text", "user-A"),
+                summaryWithPreview("user-B", yesterdayNight, null, "file", "me-1")
         ));
+        when(messageRepository.countUnreadDirectMessages("me-1", "user-A", null)).thenReturn(3L);
+        when(messageRepository.countUnreadDirectMessages("me-1", "user-B", null)).thenReturn(0L);
 
         User userA = new User("user-A");
         userA.setEmail("a@example.com");
@@ -100,10 +102,22 @@ class ContactControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value("user-A"))
                 .andExpect(jsonPath("$[0].firstName").value("Alice"))
+                .andExpect(jsonPath("$[0].lastMessage").value("Hey Alice!"))
+                .andExpect(jsonPath("$[0].unreadCount").value(3))
                 .andExpect(jsonPath("$[1].id").value("user-B"))
-                .andExpect(jsonPath("$[1].firstName").value("Bob"));
+                .andExpect(jsonPath("$[1].firstName").value("Bob"))
+                .andExpect(jsonPath("$[1].lastMessage").value("Sent an attachment"))
+                .andExpect(jsonPath("$[1].unreadCount").value(0));
 
         verify(messageRepository, never()).findBySenderOrRecipientOrderByTimestampsDesc(any(), any());
+    }
+
+    private DmContactSummary summaryWithPreview(String contactId, Instant time, String text, String type, String sender) {
+        DmContactSummary summary = new DmContactSummary(contactId, time);
+        summary.setLastMessage(text);
+        summary.setLastMessageType(type);
+        summary.setLastMessageSender(sender);
+        return summary;
     }
 
     @Test

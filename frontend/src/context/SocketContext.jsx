@@ -16,6 +16,10 @@ import {
   generateClientMessageId,
 } from "@/lib/socket-manager";
 import { getConversationKey } from "@/store/slices/chat-slice";
+import {
+  ensureNotificationPermission,
+  showIncomingMessageNotification,
+} from "@/lib/notifications";
 
 const SocketContext = createContext(null);
 
@@ -56,12 +60,26 @@ export const SocketProvider = ({ children }) => {
         const store = useAppStore.getState();
         store.reconcileIncomingMessage(message);
         store.addContactsInDmContacts(message);
+        showIncomingMessageNotification({
+          message,
+          store: useAppStore.getState(),
+          onSelectConversation: store.selectConversation,
+        });
       },
       onChannelMessage: (message) => {
         if (!message) return;
         const store = useAppStore.getState();
         store.reconcileIncomingMessage(message);
         store.addChannelInChannelList(message);
+        showIncomingMessageNotification({
+          message,
+          store: useAppStore.getState(),
+          onSelectConversation: store.selectConversation,
+        });
+      },
+      onChannelAdded: (channel) => {
+        if (!channel) return;
+        useAppStore.getState().addChannel(channel);
       },
       onAck: (ack) => {
         if (!ack) return;
@@ -88,6 +106,7 @@ export const SocketProvider = ({ children }) => {
 
     managerRef.current = manager;
     manager.connect();
+    ensureNotificationPermission();
 
     const handleOnline = () => {
       manager.connect();

@@ -107,15 +107,25 @@ public class WebSocketService {
                 }
             }
 
-            // Populate sender metadata from DB
+            // Populate sender metadata from DB & enforce block rules
             Optional<User> senderOpt = userRepository.findById(senderId);
             if (senderOpt.isPresent()) {
                 User sender = senderOpt.get();
+                if (sender.getBlockedUsers().contains(recipientId)) {
+                    sendAck(senderId, MessageAckDTO.failed(clientMessageId, recipientId, null, "You have blocked this user"));
+                    return;
+                }
                 if (message.getSenderName() == null || message.getSenderName().isEmpty()) {
                     message.setSenderName(sender.getFirstname());
                 }
                 message.setColor(sender.getColor());
                 message.setImage(sender.getImage());
+            }
+
+            Optional<User> recipientOpt = userRepository.findById(recipientId);
+            if (recipientOpt.isPresent() && recipientOpt.get().getBlockedUsers().contains(senderId)) {
+                sendAck(senderId, MessageAckDTO.failed(clientMessageId, recipientId, null, "Unable to deliver message to this user"));
+                return;
             }
 
             if ("text".equals(message.getMessageType())) {

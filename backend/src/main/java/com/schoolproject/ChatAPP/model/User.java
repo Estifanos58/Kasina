@@ -7,6 +7,9 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import java.util.HashSet;
+import java.util.Set;
+
 @Document(collection = "users")
 public class User {
 
@@ -36,6 +39,8 @@ public class User {
     private int color;
     private String image;
     private boolean profileSetup = false;
+    private Set<String> blockedUsers = new HashSet<>();
+    private Set<String> mutedConversations = new HashSet<>();
 
 
     public String getEmail() {
@@ -112,5 +117,27 @@ public class User {
 
     public String getId() {
         return id;
+    }
+
+    public Set<String> getBlockedUsers() {
+        if (blockedUsers == null) {
+            blockedUsers = new HashSet<>();
+        }
+        return blockedUsers;
+    }
+
+    public void setBlockedUsers(Set<String> blockedUsers) {
+        this.blockedUsers = blockedUsers != null ? blockedUsers : new HashSet<>();
+    }
+
+    public Set<String> getMutedConversations() {
+        if (mutedConversations == null) {
+            mutedConversations = new HashSet<>();
+        }
+        return mutedConversations;
+    }
+
+    public void setMutedConversations(Set<String> mutedConversations) {
+        this.mutedConversations = mutedConversations != null ? mutedConversations : new HashSet<>();
     }
 }

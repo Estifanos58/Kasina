@@ -101,4 +101,47 @@ describe('Chat Slice Unit Tests', () => {
     assert.equal(channels[0].id, 'c2');
     assert.equal(channels[1].id, 'c1');
   });
+
+  it('should update latest message and increment unreadCount for inactive conversations', () => {
+    const { get, slice } = createTestStore({
+      userInfo: { id: 'me-1' },
+      activeConversationKey: 'contact:other-1',
+      directMessagesContacts: [
+        { id: 'user-2', firstname: 'Bob', unreadCount: 1 },
+      ],
+      channels: [
+        { id: 'chan-1', name: 'General', unreadCount: 0 },
+      ],
+    });
+
+    slice.addContactsInDmContacts({
+      id: 'msg-dm-1',
+      sender: 'user-2',
+      recipient: 'me-1',
+      messageType: 'text',
+      content: 'Are you there?',
+      timestamps: '2026-01-01T12:00:00Z',
+    });
+
+    const dm = get().directMessagesContacts[0];
+    assert.equal(dm.lastMessage, 'Are you there?');
+    assert.equal(dm.unreadCount, 2);
+
+    slice.addChannelInChannelList({
+      id: 'msg-ch-1',
+      channelId: 'chan-1',
+      sender: 'user-2',
+      senderName: 'Bob',
+      messageType: 'file',
+      timestamps: '2026-01-01T12:01:00Z',
+    });
+
+    const ch = get().channels[0];
+    assert.equal(ch.lastMessage, 'Sent an attachment');
+    assert.equal(ch.unreadCount, 1);
+
+    // Selecting the conversation clears unreadCount
+    slice.selectConversation('channel', { id: 'chan-1', name: 'General' });
+    assert.equal(get().channels[0].unreadCount, 0);
+  });
 });

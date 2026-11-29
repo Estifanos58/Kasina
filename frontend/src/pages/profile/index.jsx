@@ -166,9 +166,20 @@ const Profile = () => {
   };
 
   return (
-    <div className="min-h-dvh w-full bg-[#0B0C0E] text-zinc-100 flex flex-col">
+    <div className="relative min-h-dvh w-full bg-[#0B0C0E] text-zinc-100 flex flex-col overflow-hidden">
+      <div
+        className="pointer-events-none absolute inset-0 bg-dot-grid opacity-35"
+        style={{
+          maskImage:
+            "radial-gradient(ellipse 70% 60% at 50% 35%, black 20%, transparent 100%)",
+          WebkitMaskImage:
+            "radial-gradient(ellipse 70% 60% at 50% 35%, black 20%, transparent 100%)",
+        }}
+      />
+      <div className="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 h-64 w-64 rounded-full bg-emerald-500/[0.06] blur-[110px]" />
+
       {/* Top navigation bar */}
-      <header className="h-16 px-6 border-b border-white/[0.06] flex items-center justify-between shrink-0">
+      <header className="relative z-10 h-16 px-6 border-b border-white/[0.06] bg-[#0B0C0E]/80 backdrop-blur-md flex items-center justify-between shrink-0">
         {userInfo?.profileSetup ? (
           <button
             type="button"
@@ -187,7 +198,7 @@ const Profile = () => {
       </header>
 
       {/* Main content */}
-      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:px-6">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10 sm:px-6">
         <div className="w-full max-w-[520px] space-y-6">
           <div className="space-y-1.5">
             <h1 className="text-2xl font-semibold tracking-[-0.025em] text-zinc-50">
@@ -375,7 +386,7 @@ const Profile = () => {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="h-10 px-5 rounded-xl bg-zinc-100 hover:bg-white active:scale-[0.99] text-zinc-950 text-sm font-medium inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+                className="h-10 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-zinc-950 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/15 disabled:opacity-60 disabled:pointer-events-none"
               >
                 {isLoading ? (
                   <>

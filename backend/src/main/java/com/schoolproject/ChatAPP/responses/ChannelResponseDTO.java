@@ -2,6 +2,7 @@ package com.schoolproject.ChatAPP.responses;
 
 import com.schoolproject.ChatAPP.model.Channel;
 
+import java.time.Instant;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -14,6 +15,13 @@ public class ChannelResponseDTO {
     private List<UserDTO> members;
     private Date createdAt;
     private Date updatedAt;
+    private String lastMessage;
+    private String lastMessageType;
+    private String lastMessageSender;
+    private String lastMessageSenderName;
+    private Instant lastMessageTime;
+    private String lastMessageId;
+    private long unreadCount;
 
     public ChannelResponseDTO() {}
 
@@ -92,5 +100,61 @@ public class ChannelResponseDTO {
 
     public void setUpdatedAt(Date updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getLastMessage() {
+        return lastMessage;
+    }
+
+    public void setLastMessage(String lastMessage) {
+        this.lastMessage = lastMessage;
+    }
+
+    public String getLastMessageType() {
+        return lastMessageType;
+    }
+
+    public void setLastMessageType(String lastMessageType) {
+        this.lastMessageType = lastMessageType;
+    }
+
+    public String getLastMessageSender() {
+        return lastMessageSender;
+    }
+
+    public void setLastMessageSender(String lastMessageSender) {
+        this.lastMessageSender = lastMessageSender;
+    }
+
+    public String getLastMessageSenderName() {
+        return lastMessageSenderName;
+    }
+
+    public void setLastMessageSenderName(String lastMessageSenderName) {
+        this.lastMessageSenderName = lastMessageSenderName;
+    }
+
+    public Instant getLastMessageTime() {
+        return lastMessageTime;
+    }
+
+    public void setLastMessageTime(Instant lastMessageTime) {
+        this.lastMessageTime = lastMessageTime;
+    }
+
+    public String getLastMessageId() {
+        return lastMessageId;
+    }
+
+    public void setLastMessageId(String lastMessageId) {
+        this.lastMessageId = lastMessageId;
+    }
+
+    public long getUnreadCount() {
+        return unreadCount;
+    }
+
+    public void setUnreadCount(long unreadCount) {
+        this.unreadCount = unreadCount;
     }
 }

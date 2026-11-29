@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
+import java.util.List;
 
 @Document(collection = "messages")
 @CompoundIndexes({
@@ -46,6 +47,8 @@ public class Message {
     private String image;
 
     private String clientMessageId;
+
+    private List<String> targetUserIds;
 
     public Message() {}
 
@@ -161,6 +164,14 @@ public class Message {
 
     public void setClientMessageId(String clientMessageId) {
         this.clientMessageId = clientMessageId;
+    }
+
+    public List<String> getTargetUserIds() {
+        return targetUserIds;
+    }
+
+    public void setTargetUserIds(List<String> targetUserIds) {
+        this.targetUserIds = targetUserIds;
     }
 
     @Override

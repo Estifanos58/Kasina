@@ -148,7 +148,11 @@ const Auth = () => {
         </div>
 
         <div className="relative z-10 my-auto py-10 max-w-lg space-y-8">
-          <div className="space-y-3.5">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11.5px] font-medium text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span>Real-time WebSocket workspace</span>
+            </div>
             <h1 className="text-[34px] xl:text-[40px] font-semibold tracking-[-0.035em] leading-[1.12] text-zinc-50">
               Direct, fast, uncluttered messaging.
             </h1>
@@ -248,8 +252,9 @@ const Auth = () => {
       </aside>
 
       {/* Right auth form panel */}
-      <main className="flex flex-col justify-center items-center px-6 py-12 sm:px-10">
-        <div className="w-full max-w-[380px] space-y-7">
+      <main className="relative flex flex-col justify-center items-center px-6 py-12 sm:px-10 overflow-hidden">
+        <div className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 h-64 w-64 rounded-full bg-emerald-500/[0.06] blur-[100px]" />
+        <div className="relative z-10 w-full max-w-[400px] rounded-2xl border border-white/[0.08] bg-[#111318]/90 backdrop-blur-xl p-6 sm:p-8 shadow-2xl space-y-6">
           {/* Mobile brand header */}
           <div className="lg:hidden">
             <KasinaLogo size="md" />
@@ -412,7 +417,7 @@ const Auth = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full h-11 mt-2 rounded-xl bg-zinc-100 hover:bg-white active:scale-[0.99] text-zinc-950 font-medium text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+              className="w-full h-11 mt-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-zinc-950 font-semibold text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/15 disabled:opacity-60 disabled:pointer-events-none"
             >
               {isLoading ? (
                 <>

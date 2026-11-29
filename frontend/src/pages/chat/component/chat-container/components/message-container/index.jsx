@@ -72,6 +72,7 @@ const MessageRow = memo(function MessageRow({
   prevMessage,
   isOwn,
   isChannel,
+  currentUserId,
   onOpenImage,
   onDownloadFile,
   onRetryMessage,
@@ -174,6 +175,16 @@ const MessageRow = memo(function MessageRow({
     );
   };
 
+  const isSystem = message.messageType === "system";
+  const isTargetUser =
+    isSystem &&
+    currentUserId &&
+    Array.isArray(message.targetUserIds) &&
+    message.targetUserIds.includes(currentUserId);
+  const systemText = isTargetUser
+    ? `${message.senderName || "Someone"} added you to this channel`
+    : message.content || "Channel updated";
+
   return (
     <div>
       {showDate && ts && (
@@ -186,6 +197,13 @@ const MessageRow = memo(function MessageRow({
         </div>
       )}
 
+      {isSystem ? (
+        <div className="flex w-full justify-center my-3">
+          <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-sky-500/10 border border-sky-400/20 text-[11.5px] font-medium text-sky-200 text-center">
+            {systemText}
+          </span>
+        </div>
+      ) : (
       <div
         className={cn(
           "flex w-full",
@@ -296,6 +314,7 @@ const MessageRow = memo(function MessageRow({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 });
@@ -634,8 +653,8 @@ const MessageContainer = () => {
         className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6"
       >
         <div className="max-w-4xl mx-auto">
-          {/* Load older messages control / conversation beginning banner */}
-          {hasMoreMessages ? (
+          {/* Load older messages control */}
+          {hasMoreMessages && (
             <div className="flex justify-center pb-4">
               <button
                 type="button"
@@ -652,26 +671,6 @@ const MessageContainer = () => {
                   <span>Load earlier messages</span>
                 )}
               </button>
-            </div>
-          ) : (
-            <div className="pb-6 mb-2 border-b border-white/[0.05] flex flex-col items-start gap-2.5">
-              {isChannel ? (
-                <div className="h-12 w-12 rounded-2xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-300 flex items-center justify-center">
-                  <Hash className="h-5 w-5" />
-                </div>
-              ) : (
-                <UserAvatar user={selectedChatData} size="lg" />
-              )}
-              <div>
-                <h3 className="text-base font-semibold tracking-[-0.015em] text-zinc-100">
-                  {isChannel ? `# ${chatTitle}` : chatTitle}
-                </h3>
-                <p className="text-xs text-zinc-500 mt-0.5">
-                  {isChannel
-                    ? `This is the start of the #${chatTitle} channel.`
-                    : `This is the beginning of your direct message history with ${chatTitle}.`}
-                </p>
-              </div>
             </div>
           )}
 
@@ -730,6 +729,7 @@ const MessageContainer = () => {
                   prevMessage={idx > 0 ? selectedChatMessages[idx - 1] : null}
                   isOwn={msg.sender === userInfo?.id}
                   isChannel={isChannel}
+                  currentUserId={userInfo?.id}
                   onOpenImage={handleOpenImage}
                   onDownloadFile={downloadFile}
                   onRetryMessage={handleRetryMessage}

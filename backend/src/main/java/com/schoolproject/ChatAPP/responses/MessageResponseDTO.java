@@ -2,6 +2,7 @@ package com.schoolproject.ChatAPP.responses;
 
 import com.schoolproject.ChatAPP.model.Message;
 import java.time.Instant;
+import java.util.List;
 
 public class MessageResponseDTO {
     private String id;
@@ -16,6 +17,7 @@ public class MessageResponseDTO {
     private int color;
     private String image;
     private String clientMessageId;
+    private List<String> targetUserIds;
 
     public MessageResponseDTO() {}
 
@@ -40,7 +42,7 @@ public class MessageResponseDTO {
         if (msg == null) {
             return null;
         }
-        return new MessageResponseDTO(
+        MessageResponseDTO dto = new MessageResponseDTO(
                 msg.getId(),
                 msg.getSender(),
                 msg.getRecipient(),
@@ -54,6 +56,8 @@ public class MessageResponseDTO {
                 msg.getImage(),
                 msg.getClientMessageId()
         );
+        dto.setTargetUserIds(msg.getTargetUserIds());
+        return dto;
     }
 
     public String getId() {
@@ -150,5 +154,13 @@ public class MessageResponseDTO {
 
     public void setClientMessageId(String clientMessageId) {
         this.clientMessageId = clientMessageId;
+    }
+
+    public List<String> getTargetUserIds() {
+        return targetUserIds;
+    }
+
+    public void setTargetUserIds(List<String> targetUserIds) {
+        this.targetUserIds = targetUserIds;
     }
 }

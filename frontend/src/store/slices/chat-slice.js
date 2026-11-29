@@ -1,7 +1,28 @@
-import { GET_SPECIFIC_USER } from "../../utils/constants.js";
+import {
+  GET_SPECIFIC_USER,
+  MARK_CONVERSATION_READ_ROUTE,
+} from "../../utils/constants.js";
 import { apiClient } from "../../lib/api-client.js";
 
 const pendingUserLookups = new Map();
+
+export function formatMessagePreview(message, currentUserId = null) {
+  if (!message) return "";
+  if (message.messageType === "file") {
+    return "Sent an attachment";
+  }
+  if (message.messageType === "system") {
+    if (
+      currentUserId &&
+      Array.isArray(message.targetUserIds) &&
+      message.targetUserIds.includes(currentUserId)
+    ) {
+      return `${message.senderName || "Someone"} added you to this channel`;
+    }
+    return message.content || "Channel updated";
+  }
+  return message.content || "";
+}
 
 export function getConversationKey(chatType, chatDataOrId) {
   if (!chatType || !chatDataOrId) return null;
@@ -98,7 +119,10 @@ export const createChatSlice = (set, get) => ({
   isDownloading: false,
   fileUploadProgress: 0,
   fileDownloadProgress: 0,
+  showChatInfo: false,
 
+  setShowChatInfo: (showChatInfo) => set({ showChatInfo: Boolean(showChatInfo) }),
+  toggleChatInfo: () => set((state) => ({ showChatInfo: !state.showChatInfo })),
   setChannels: (channels) => set({ channels: channels || [], channelsError: null }),
   setChannelsLoading: (channelsLoading) => set({ channelsLoading }),
   setChannelsError: (channelsError) => set({ channelsError }),
@@ -133,11 +157,37 @@ export const createChatSlice = (set, get) => ({
   setSelectedChatMessages: (selectedChatMessages) =>
     set({ selectedChatMessages: selectedChatMessages || [] }),
 
+  markConversationAsRead: (chatType, targetId) => {
+    if (!chatType || !targetId) return;
+    if (chatType === "contact") {
+      set((state) => ({
+        directMessagesContacts: (state.directMessagesContacts || []).map((c) =>
+          c && c.id === targetId && c.unreadCount ? { ...c, unreadCount: 0 } : c
+        ),
+      }));
+    } else if (chatType === "channel") {
+      set((state) => ({
+        channels: (state.channels || []).map((ch) =>
+          ch && ch.id === targetId && ch.unreadCount ? { ...ch, unreadCount: 0 } : ch
+        ),
+      }));
+    }
+
+    apiClient
+      .post(MARK_CONVERSATION_READ_ROUTE, { chatType, targetId })
+      .catch(() => {
+        // Non-fatal: unread state will re-sync on next fetch
+      });
+  },
+
   selectConversation: (chatType, chatData) => {
     const nextKey = getConversationKey(chatType, chatData);
     const currentKey = get().activeConversationKey;
     if (nextKey && nextKey === currentKey) {
       set({ selectedChatData: chatData });
+      if (chatData?.id) {
+        get().markConversationAsRead(chatType, chatData.id);
+      }
       return;
     }
 
@@ -157,6 +207,10 @@ export const createChatSlice = (set, get) => ({
       hasMoreMessages: false,
       nextCursor: null,
     });
+
+    if (chatType && chatData?.id) {
+      get().markConversationAsRead(chatType, chatData.id);
+    }
   },
 
   setMessagesLoading: (conversationKey, isLoading) => {
@@ -386,10 +440,63 @@ export const createChatSlice = (set, get) => ({
   },
 
   addChannel: (channel) => {
-    if (!channel) return;
-    const channels = get().channels;
-    const filtered = channels.filter((c) => c.id !== channel.id);
-    set({ channels: [channel, ...filtered] });
+    if (!channel || !channel.id) return;
+    const channels = get().channels || [];
+    const existing = channels.find((c) => c && c.id === channel.id);
+    const isActive =
+      get().selectedChatType === "channel" &&
+      get().selectedChatData?.id === channel.id;
+
+    const mergedChannel = existing
+      ? {
+          ...existing,
+          ...channel,
+          unreadCount: isActive
+            ? 0
+            : Math.max(existing.unreadCount || 0, channel.unreadCount || 0),
+        }
+      : {
+          ...channel,
+          unreadCount: isActive ? 0 : channel.unreadCount || 0,
+        };
+
+    const filtered = channels.filter((c) => c && c.id !== channel.id);
+    const updates = { channels: [mergedChannel, ...filtered] };
+    if (isActive) {
+      updates.selectedChatData = mergedChannel;
+    }
+    set(updates);
+  },
+
+  removeChannel: (channelId) => {
+    if (!channelId) return;
+    const channels = (get().channels || []).filter((c) => c && c.id !== channelId);
+    set({ channels });
+    if (get().selectedChatType === "channel" && get().selectedChatData?.id === channelId) {
+      get().closedChat();
+    }
+  },
+
+  updateUserBlockedList: (blockedUsers) => {
+    const current = get().userInfo;
+    if (!current) return;
+    set({
+      userInfo: {
+        ...current,
+        blockedUsers: Array.isArray(blockedUsers) ? blockedUsers : [],
+      },
+    });
+  },
+
+  updateUserMutedList: (mutedConversations) => {
+    const current = get().userInfo;
+    if (!current) return;
+    set({
+      userInfo: {
+        ...current,
+        mutedConversations: Array.isArray(mutedConversations) ? mutedConversations : [],
+      },
+    });
   },
 
   closedChat: () =>
@@ -403,6 +510,7 @@ export const createChatSlice = (set, get) => ({
       loadingOlderMessages: false,
       hasMoreMessages: false,
       nextCursor: null,
+      showChatInfo: false,
     }),
 
   resetChatState: () =>
@@ -428,6 +536,7 @@ export const createChatSlice = (set, get) => ({
       isDownloading: false,
       fileUploadProgress: 0,
       fileDownloadProgress: 0,
+      showChatInfo: false,
     }),
 
   addMessage: (message) => {
@@ -445,13 +554,38 @@ export const createChatSlice = (set, get) => ({
 
   addChannelInChannelList: (message) => {
     if (!message || !message.channelId) return;
+    const currentUserId = get().userInfo?.id;
+    const msgTime = message.timestamps || message.timestamp || new Date().toISOString();
+    const isFromOther = Boolean(message.sender && message.sender !== currentUserId);
+    const isActive = get().activeConversationKey === `channel:${message.channelId}`;
     const channels = [...get().channels];
     const index = channels.findIndex((channel) => channel.id === message.channelId);
 
     if (index !== -1) {
       const [channel] = channels.splice(index, 1);
-      channels.unshift({ ...channel, updatedAt: message.timestamps || new Date().toISOString() });
+      const isDuplicate = Boolean(message.id && channel.lastMessageId === message.id);
+      const nextUnread = isActive
+        ? 0
+        : isFromOther && !isDuplicate
+          ? (channel.unreadCount || 0) + 1
+          : channel.unreadCount || 0;
+
+      channels.unshift({
+        ...channel,
+        updatedAt: msgTime,
+        lastMessageTime: msgTime,
+        lastMessage: formatMessagePreview(message, currentUserId),
+        lastMessageType: message.messageType,
+        lastMessageSender: message.sender,
+        lastMessageSenderName: message.senderName,
+        lastMessageId: message.id || channel.lastMessageId,
+        unreadCount: nextUnread,
+      });
       set({ channels });
+
+      if (isActive && isFromOther) {
+        get().markConversationAsRead("channel", message.channelId);
+      }
     }
   },
 
@@ -465,17 +599,37 @@ export const createChatSlice = (set, get) => ({
     if (!fromId || fromId === userId) return;
 
     const msgTime = message.timestamps || message.timestamp || new Date().toISOString();
+    const isFromOther = Boolean(message.sender && message.sender !== userId);
+    const isActive = get().activeConversationKey === `contact:${fromId}`;
+    const preview = formatMessagePreview(message);
     const dmContacts = [...get().directMessagesContacts];
     const index = dmContacts.findIndex((contact) => contact && contact.id === fromId);
 
     if (index !== -1) {
+      const existing = dmContacts[index];
+      const isDuplicate = Boolean(message.id && existing.lastMessageId === message.id);
+      const nextUnread = isActive
+        ? 0
+        : isFromOther && !isDuplicate
+          ? (existing.unreadCount || 0) + 1
+          : existing.unreadCount || 0;
+
       const updatedContact = {
-        ...dmContacts[index],
+        ...existing,
         lastMessageTime: msgTime,
+        lastMessage: preview,
+        lastMessageType: message.messageType,
+        lastMessageSender: message.sender,
+        lastMessageId: message.id || existing.lastMessageId,
+        unreadCount: nextUnread,
       };
       dmContacts.splice(index, 1);
       dmContacts.unshift(updatedContact);
       set({ directMessagesContacts: dmContacts });
+
+      if (isActive && isFromOther) {
+        get().markConversationAsRead("contact", fromId);
+      }
     } else {
       if (pendingUserLookups.has(fromId)) {
         return pendingUserLookups.get(fromId);
@@ -487,15 +641,25 @@ export const createChatSlice = (set, get) => ({
           if (response.data) {
             const latestContacts = [...get().directMessagesContacts];
             const existingIdx = latestContacts.findIndex((c) => c && c.id === fromId);
+            const activeNow = get().activeConversationKey === `contact:${fromId}`;
             const userData = {
               ...response.data,
               lastMessageTime: msgTime,
+              lastMessage: preview,
+              lastMessageType: message.messageType,
+              lastMessageSender: message.sender,
+              lastMessageId: message.id || null,
+              unreadCount: activeNow ? 0 : isFromOther ? 1 : 0,
             };
             if (existingIdx !== -1) {
               latestContacts.splice(existingIdx, 1);
             }
             latestContacts.unshift(userData);
             set({ directMessagesContacts: latestContacts });
+
+            if (activeNow && isFromOther) {
+              get().markConversationAsRead("contact", fromId);
+            }
           }
         })
         .catch((error) => {

@@ -2,6 +2,7 @@ package com.schoolproject.ChatAPP;
 
 import com.schoolproject.ChatAPP.repository.AttachmentRepository;
 import com.schoolproject.ChatAPP.repository.ChannelRepository;
+import com.schoolproject.ChatAPP.repository.ConversationReadStateRepository;
 import com.schoolproject.ChatAPP.repository.MessageRepository;
 import com.schoolproject.ChatAPP.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,9 @@ class ChatAppApplicationTests {
 
     @MockitoBean
     private AttachmentRepository attachmentRepository;
+
+    @MockitoBean
+    private ConversationReadStateRepository conversationReadStateRepository;
 
     @Test
     void contextLoads() {
