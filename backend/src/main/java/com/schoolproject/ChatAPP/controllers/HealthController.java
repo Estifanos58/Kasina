@@ -32,7 +32,7 @@ public class HealthController {
     /**
      * Liveness probe: returns UP as long as the Spring Boot web server is responsive.
      */
-    @GetMapping("/api/health/live")
+    @GetMapping({"/api/health/live", "/api/health/live/", "/health/live", "/health/live/"})
     public ResponseEntity<Map<String, Object>> liveness() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "UP");
@@ -43,7 +43,7 @@ public class HealthController {
     /**
      * Readiness probe: verifies MongoDB connectivity and attachment storage directory.
      */
-    @GetMapping({"/api/health/ready", "/api/health"})
+    @GetMapping({"/api/health/ready", "/api/health/ready/", "/api/health", "/api/health/", "/health/ready", "/health/ready/", "/health", "/health/"})
     public ResponseEntity<Map<String, Object>> readiness() {
         boolean dbUp = checkMongo();
         boolean storageUp = checkStorage();

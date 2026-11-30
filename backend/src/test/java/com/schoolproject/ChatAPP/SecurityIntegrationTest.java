@@ -330,6 +330,10 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
 
+        mockMvc.perform(get("/health/live"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
         when(mongoTemplate.executeCommand(any(Document.class)))
                 .thenReturn(new Document("ok", 1.0));
 
@@ -337,6 +341,14 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.checks.mongodb").value("UP"));
+
+        mockMvc.perform(get("/api/health/"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
 
         when(mongoTemplate.executeCommand(any(Document.class)))
                 .thenThrow(new RuntimeException("Mongo unreachable"));

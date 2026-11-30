@@ -124,9 +124,10 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
+                                "/health",
+                                "/health/**",
                                 "/api/health",
-                                "/api/health/live",
-                                "/api/health/ready",
+                                "/api/health/**",
                                 "/api/auth/csrf",
                                 "/api/auth/signup",
                                 "/api/auth/login",
